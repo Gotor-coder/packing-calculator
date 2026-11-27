@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="theme-color" content="#f3f4f2">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="포장계산기">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<style>
+:root { color-scheme: light; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); -webkit-text-size-adjust: 100%; }
+body { margin: 0; }
+img { max-width: 100%; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body><title>알디콤 포장 계산기</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
+<style>
+/* Layout: one narrow working column — product switch, set input, results, pallet view, then the fixed reference sheet */
+:root {
+  --bg: #f3f4f2;
+  --surface: #ffffff;
+  --fg: #1d2421;
+  --muted: #5f6a65;
+  --line: #d9ddd9;
+  --kraft: #b07a3f;
+  --kraft-soft: #f1e4d3;
+  --kraft-fg: #6e4718;
+  --empty: #e6e9e6;
+  --error: #b3261e;
+  --font-body: "IBM Plex Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif;
+  --font-num: "IBM Plex Mono", ui-monospace, "Consolas", monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #161a18; --surface: #202522; --fg: #e8ece9; --muted: #9aa49f; --line: #333a36;
+  --kraft: #d39a5a; --kraft-soft: #3a2c1d; --kraft-fg: #f0c48f; --empty: #2b312e; --error: #ff8a80; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #161a18; --surface: #202522; --fg: #e8ece9; --muted: #9aa49f; --line: #333a36;
+  --kraft: #d39a5a; --kraft-soft: #3a2c1d; --kraft-fg: #f0c48f; --empty: #2b312e; --error: #ff8a80; color-scheme: dark }
+
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.55; }
+.wrap { max-width: 640px; margin: 0 auto; padding-block: 24px 48px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex; flex-direction: column; gap: 20px; }
+h1 { font-size: 1.45rem; margin: 0; font-weight: 700; text-wrap: balance; }
+h2 { font-size: 1.05rem; margin: 0; font-weight: 600; }
+.sub { color: var(--muted); margin: 2px 0 0; font-size: .9rem; }
+
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+.field { display: flex; flex-direction: column; gap: 6px; }
+
+.seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.seg button { font: inherit; font-size: .88rem; padding: 10px 6px; border-radius: 8px; border: 1px solid var(--line);
+  background: transparent; color: var(--fg); cursor: pointer; line-height: 1.3; }
+.seg button small { display: block; color: var(--muted); font-size: .76rem; }
+.seg button[aria-pressed="true"] { background: var(--kraft-soft); border-color: var(--kraft); color: var(--kraft-fg); font-weight: 600; }
+.seg button[aria-pressed="true"] small { color: var(--kraft-fg); }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--kraft); outline-offset: 2px; }
+
+label { font-weight: 600; font-size: .9rem; }
+.inputrow { display: flex; gap: 8px; align-items: stretch; }
+.inputrow input { flex: 1; min-width: 0; font-family: var(--font-num); font-size: 1.5rem; padding: 10px 12px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); }
+.unit { align-self: center; color: var(--muted); font-weight: 600; }
+.quick { display: flex; flex-wrap: wrap; gap: 6px; }
+.quick button { font: inherit; font-size: .82rem; padding: 6px 10px; border-radius: 999px; border: 1px solid var(--line);
+  background: transparent; color: var(--muted); cursor: pointer; }
+.quick button:hover { color: var(--fg); border-color: var(--muted); }
+.spec { font-size: .85rem; color: var(--muted); margin: 0; }
+.err { color: var(--error); font-size: .85rem; margin: 0; }
+
+.results { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.res { border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.res .k { font-size: .8rem; color: var(--muted); font-weight: 500; }
+.res .v { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: 1.6rem; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
+.res .v span { font-family: var(--font-body); font-size: .9rem; font-weight: 500; margin-left: 2px; }
+.res .d { font-size: .8rem; color: var(--muted); }
+.res.main { background: var(--kraft-soft); border-color: var(--kraft); }
+.res.main .v, .res.main .k, .res.main .d { color: var(--kraft-fg); }
+@media (max-width: 480px) { .results { grid-template-columns: 1fr 1fr; } .res.wide { grid-column: span 2; } }
+
+.pallet-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.pallet { display: flex; flex-direction: column; gap: 4px; }
+.layer { display: grid; grid-template-columns: 34px 1fr; gap: 8px; align-items: center; }
+.layer .lbl { font-size: .75rem; color: var(--muted); text-align: right; font-family: var(--font-num); }
+.cells { display: grid; gap: 4px; }
+.cell { height: 22px; border-radius: 3px; background: var(--empty); }
+.cell.on { background: var(--kraft); }
+.cell.part { background: repeating-linear-gradient(135deg, var(--kraft) 0 5px, var(--kraft-soft) 5px 10px); }
+.base { height: 8px; margin-left: 42px; border-radius: 2px; background: var(--muted); opacity: .5; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: .78rem; color: var(--muted); }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; vertical-align: -2px; margin-right: 4px; }
+.sw-on { background: var(--kraft); }
+.sw-part { background: repeating-linear-gradient(135deg, var(--kraft) 0 3px, var(--kraft-soft) 3px 6px); }
+.sw-empty { background: var(--empty); }
+
+.ref { display: flex; flex-direction: column; gap: 12px; }
+.ref-item { border-left: 3px solid var(--kraft); padding: 2px 0 2px 12px; display: flex; flex-direction: column; gap: 2px; }
+.ref-item b { font-size: 1rem; }
+.ref-item p { margin: 0; font-family: var(--font-num); font-size: .92rem; }
+.ref-item p.note { font-family: var(--font-body); color: var(--kraft-fg); font-weight: 500; }
+.ref-item img { width: 160px; border-radius: 6px; margin-top: 6px; border: 1px solid var(--line); }
+.ref-item .cap { font-size: .78rem; color: var(--muted); }
+hr { border: 0; border-top: 1px dashed var(--line); margin: 2px 0; }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>알디콤 포장 계산기</h1>
+    <p class="sub">set 수량을 넣으면 카톤 수와 파렛트 적재를 계산해요.</p>
+  </header>
+
+  <section class="panel" aria-label="계산">
+    <div class="seg" id="products" role="group" aria-label="제품 선택"></div>
+    <div class="field">
+      <label for="qty">주문 수량</label>
+      <div class="inputrow">
+        <input id="qty" type="number" inputmode="numeric" min="0" step="1" value="1000">
+        <span class="unit">set</span>
+      </div>
+      <div class="quick" id="quick"></div>
+      <p class="err" id="err" hidden></p>
+      <p class="spec" id="spec"></p>
+    </div>
+    <div class="results" id="results"></div>
+  </section>
+
+  <section class="panel" aria-label="파렛트 적재 모양">
+    <div class="pallet-head">
+      <h2 id="pallet-title">마지막 파렛트 적재 모양</h2>
+      <span class="sub" id="pallet-sub"></span>
+    </div>
+    <div class="pallet" id="pallet"></div>
+    <div class="base"></div>
+    <div class="legend">
+      <span><i class="sw-on"></i>꽉 찬 카톤</span>
+      <span><i class="sw-part"></i>잔량 카톤</span>
+      <span><i class="sw-empty"></i>빈 자리</span>
+    </div>
+  </section>
+
+  <section class="panel" aria-label="포장 기준">
+    <h2>포장 기준 (고정)</h2>
+    <div class="ref">
+      <div class="ref-item">
+        <b>알디콤 플러스 16포입</b>
+        <p>1박스 6*5 30개</p>
+        <p>1단4카톤x8단 32박스 =960set</p>
+        <p class="note">철심쪽 라인 비우기+뽁뽁이</p>
+      </div>
+      <div class="ref-item">
+        <b>알디콤 플러스 12포입</b>
+        <p>1박스 5*5 25개</p>
+        <p>1단 6카톤x8단 48카톤 =1200set</p>
+        <img src="box-photo.jpg" alt="12포입 작은 상자를 큰 박스에 세워 담은 사진">
+        <span class="cap">작은 상자 안에 1포씩 든 낱개 상자 12개</span>
+      </div>
+      <hr>
+      <div class="ref-item">
+        <b>알디콤D 14포입</b>
+        <p>1카톤 6*5 30개</p>
+        <p>1단 6카톤x8단 48카톤 =1440set</p>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+const PRODUCTS = [
+  { id: "p16", short: "알디콤 플러스", pack: 16, perCarton: 30, grid: "6×5", perLayer: 4, layers: 8 },
+  { id: "p12", short: "알디콤 플러스", pack: 12, perCarton: 25, grid: "5×5", perLayer: 6, layers: 8 },
+  { id: "d14", short: "알디콤D", pack: 14, perCarton: 30, grid: "6×5", perLayer: 6, layers: 8 },
+];
+const MAX_SETS = 10000000;
+const fmt = n => n.toLocaleString("ko-KR");
+
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch { /* storage unavailable: page still works */ } },
+};
+
+let current = PRODUCTS.find(p => p.id === store.get("product")) || PRODUCTS[0];
+const qtyEl = document.getElementById("qty");
+const saved = store.get("qty");
+if (saved !== null && saved !== "") qtyEl.value = saved;
+
+function calculate(product, sets) {
+  const cartonsPerPallet = product.perLayer * product.layers;
+  const fullCartons = Math.floor(sets / product.perCarton);
+  const leftoverSets = sets % product.perCarton;
+  const totalCartons = fullCartons + (leftoverSets > 0 ? 1 : 0);
+  const fullPallets = Math.floor(totalCartons / cartonsPerPallet);
+  const lastPalletCartons = totalCartons % cartonsPerPallet;
+  return {
+    cartonsPerPallet,
+    setsPerPallet: cartonsPerPallet * product.perCarton,
+    fullCartons, leftoverSets, totalCartons,
+    fullPallets, lastPalletCartons,
+    totalPallets: fullPallets + (lastPalletCartons > 0 ? 1 : 0),
+    lastFullLayers: Math.floor(lastPalletCartons / product.perLayer),
+    lastExtraCartons: lastPalletCartons % product.perLayer,
+    totalPacks: sets * product.pack,
+  };
+}
+
+function renderProducts() {
+  const wrap = document.getElementById("products");
+  wrap.innerHTML = "";
+  PRODUCTS.forEach(p => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.setAttribute("aria-pressed", String(p.id === current.id));
+    b.innerHTML = `<small>${p.short}</small>${p.pack}포입`;
+    b.addEventListener("click", () => { current = p; store.set("product", p.id); renderProducts(); update(); });
+    wrap.appendChild(b);
+  });
+  const quick = document.getElementById("quick");
+  quick.innerHTML = "";
+  const perPallet = current.perCarton * current.perLayer * current.layers;
+  [[`1카톤 (${current.perCarton})`, current.perCarton], [`1파렛트 (${fmt(perPallet)})`, perPallet], [`2파렛트 (${fmt(perPallet * 2)})`, perPallet * 2]]
+    .forEach(([label, v]) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = label;
+      b.addEventListener("click", () => { qtyEl.value = v; update(); });
+      quick.appendChild(b);
+    });
+}
+
+function palletText(r) {
+  if (r.totalPallets === 0) return "-";
+  if (r.lastPalletCartons === 0) return `꽉 찬 파렛트 ${r.fullPallets}개`;
+  const parts = [];
+  if (r.lastFullLayers) parts.push(`${r.lastFullLayers}단`);
+  if (r.lastExtraCartons) parts.push(`${r.lastExtraCartons}카톤`);
+  const last = `마지막 파렛트 ${parts.join(" + ")}`;
+  return r.fullPallets ? `꽉 찬 ${r.fullPallets}개 + ${last}` : last;
+}
+
+function renderResults(r, p, sets) {
+  const cartonDetail = r.leftoverSets
+    ? `꽉 찬 ${fmt(r.fullCartons)}카톤 + 잔량 1카톤 (${r.leftoverSets}set)`
+    : "모두 꽉 찬 카톤";
+  document.getElementById("results").innerHTML = `
+    <div class="res main"><span class="k">카톤</span><span class="v">${fmt(r.totalCartons)}<span>카톤</span></span><span class="d">${cartonDetail}</span></div>
+    <div class="res"><span class="k">파렛트</span><span class="v">${fmt(r.totalPallets)}<span>파렛트</span></span><span class="d">${palletText(r)}</span></div>
+    <div class="res wide"><span class="k">총 포 수</span><span class="v">${fmt(r.totalPacks)}<span>포</span></span><span class="d">${fmt(sets)}set × ${p.pack}포</span></div>`;
+}
+
+function renderPallet(r, p) {
+  const show = r.lastPalletCartons || (r.totalCartons ? r.cartonsPerPallet : 0);
+  const partialIndex = r.leftoverSets ? show - 1 : -1;
+  const el = document.getElementById("pallet");
+  el.innerHTML = "";
+  for (let layer = p.layers; layer >= 1; layer--) {
+    const cells = Array.from({ length: p.perLayer }, (_, i) => {
+      const idx = (layer - 1) * p.perLayer + i;
+      const cls = idx === partialIndex ? "cell part" : idx < show ? "cell on" : "cell";
+      return `<div class="${cls}"></div>`;
+    }).join("");
+    const row = document.createElement("div");
+    row.className = "layer";
+    row.innerHTML = `<span class="lbl">${layer}단</span><div class="cells" style="grid-template-columns:repeat(${p.perLayer},1fr)">${cells}</div>`;
+    el.appendChild(row);
+  }
+  document.getElementById("pallet-title").textContent =
+    r.lastPalletCartons ? "마지막 파렛트 적재 모양" : "파렛트 적재 모양";
+  document.getElementById("pallet-sub").textContent = r.totalCartons
+    ? `${fmt(show)} / ${r.cartonsPerPallet}카톤`
+    : "수량을 넣으면 표시돼요";
+}
+
+function update() {
+  const raw = qtyEl.value.trim();
+  const sets = Number(raw);
+  const valid = raw !== "" && Number.isInteger(sets) && sets >= 0 && sets <= MAX_SETS;
+  const err = document.getElementById("err");
+  err.hidden = valid || raw === "";
+  if (!err.hidden) err.textContent = `0부터 ${fmt(MAX_SETS)} 사이의 정수로 입력해 주세요.`;
+  const p = current;
+  const used = valid ? sets : 0;
+  const r = calculate(p, used);
+  document.getElementById("spec").textContent =
+    `기준: 1카톤 = ${p.grid} ${p.perCarton}set · 1파렛트 = 1단 ${p.perLayer}카톤 × ${p.layers}단 = ${r.cartonsPerPallet}카톤 (${fmt(r.setsPerPallet)}set)`;
+  renderResults(r, p, used);
+  renderPallet(r, p);
+  store.set("qty", raw);
+}
+
+qtyEl.addEventListener("input", update);
+renderProducts();
+update();
+</script>
+
+<script>
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+  navigator.serviceWorker.register('sw.js').catch(() => { /* 오프라인 저장 실패해도 온라인 사용은 그대로 */ });
+}
+</script>
+</body>
+</html>

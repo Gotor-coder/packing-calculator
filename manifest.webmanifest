@@ -1,0 +1,17 @@
+{
+  "name": "알디콤 포장 계산기",
+  "short_name": "포장계산기",
+  "description": "알디콤 set 수량으로 카톤 수와 파렛트 적재를 계산합니다.",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f3f4f2",
+  "theme_color": "#f3f4f2",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
